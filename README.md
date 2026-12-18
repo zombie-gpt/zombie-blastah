@@ -1,2 +1,12 @@
-# zombie-blastah
-more dsp drums with overdrive
+
+ ## ZOMBIE BLASTAH ##
+
+ **MORE DSP SNARES**
+
+ //STAY TUNED//
+
+ *created with Gemini*
+
+ _____________________
+
+ 
