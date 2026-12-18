@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLASTAH! by zombie — 4-Channel Metallic DSP Drum Generator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        chassis: '#050504',
+                        panel: '#0e0c05',
+                        borderY: '#eab308',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #030302;
+            color: #facc15;
+            text-shadow: 0 0 2px rgba(250, 204, 21, 0.18);
+        }
+        /* Hardware-style Range Slider (Yellow/Black) */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+            width: 100%;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 2px;
+            background: #241e07;
+            border: 1px solid #ca8a04;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 12px;
+            width: 12px;
+            border-radius: 2px;
+            background: #facc15;
+            border: 1px solid #fef08a;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: #fde047;
+            transform: scale(1.15);
+        }
+        .crt-grid {
+            background-image: linear-gradient(rgba(250, 204, 21, 0.04) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(250, 204, 21, 0.04) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        @keyframes pulseRec {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.2; }
+        }
+        .rec-blink { animation: pulseRec 0.8s infinite; }
+    </style>
+</head>
+<body class="crt-grid min-h-screen flex flex-col font-mono antialiased selection:bg-yellow-400 selection:text-black">
+
+    <!-- Header -->
+    <header class="border-b border-yellow-500/70 bg-black/95 sticky top-0 z-30">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded border border-yellow-400 bg-yellow-950/60 flex items-center justify-center shadow-[0_0_12px_rgba(250,204,21,0.4)]">
+                    <svg class="w-5 h-5 text-yellow-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l3-7 4 14 3-9 2 4h3"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-widest text-yellow-300 flex items-center gap-2 uppercase">
+                        BLASTAH! <span class="text-xs font-normal tracking-normal text-yellow-400 lowercase">by zombie</span> <span class="text-[10px] bg-yellow-400/20 text-yellow-300 px-2 py-0.5 rounded border border-yellow-400/60">PRO</span>
+                    </h1>
+                    <p class="text-[10px] sm:text-[11px] text-yellow-500/90">KICK • SNARE • HIHAT • CYMBAL &bull; Alien Morpher &bull; Harmonic Expander</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="kitPreset" class="bg-black border border-yellow-500/70 rounded px-2.5 py-1.5 text-xs text-yellow-300 focus:outline-none focus:border-yellow-300">
+                    <option value="tr909x">Kit: TR-909 Metallic Remix</option>
+                    <option value="tr808x">Kit: TR-808 Razor Sub</option>
+                    <option value="cr78x">Kit: CR-78 Vintage Steel</option>
+                    <option value="simmons">Kit: Simmons SDS Industrial</option>
+                    <option value="acid">Kit: Acid Tekno Sharp</option>
+                </select>
+                <button id="btnPlay" class="px-4 py-1.5 rounded border border-yellow-300 bg-yellow-400 hover:bg-yellow-300 text-black text-xs font-bold uppercase transition active:scale-95">
+                    Play Seq
+                </button>
+                <button id="btnRecord" class="px-3.5 py-1.5 rounded border border-yellow-500/70 bg-black hover:bg-yellow-950 text-yellow-300 text-xs font-semibold uppercase flex items-center gap-2 transition">
+                    <span id="recDot" class="w-2 h-2 rounded-full bg-yellow-400"></span>
+                    <span id="recText">Rec Out</span>
+                </button>
+                <button id="btnExportAll" class="px-3.5 py-1.5 rounded border border-yellow-300 bg-yellow-900/70 hover:bg-yellow-400 hover:text-black text-yellow-200 text-xs font-bold uppercase transition">
+                    Export WAV
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+
+        <!-- 1. COMPACT 4-CHANNEL 16-STEP SEQUENCER -->
+        <section class="bg-panel border border-yellow-500/60 rounded-xl p-4 shadow-[0_0_20px_rgba(234,179,8,0.08)]">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <h2 class="text-xs uppercase tracking-widest text-yellow-300 font-bold">16-Step Sequencer</h2>
+                    <div class="flex items-center gap-2 bg-black px-2.5 py-1 rounded border border-yellow-500/50 text-xs">
+                        <span class="text-yellow-500">BPM</span>
+                        <input id="bpmInput" type="number" min="60" max="220" value="132" class="w-12 bg-transparent text-yellow-300 font-bold text-center focus:outline-none">
+                    </div>
+                    <div class="flex items-center gap-2 bg-black px-2.5 py-1 rounded border border-yellow-500/50 text-xs">
+                        <span class="text-yellow-500">SWING</span>
+                        <input id="swingInput" type="range" min="0" max="70" value="14" class="w-20">
+                        <span id="swingVal" class="text-yellow-300 w-8 text-right">14%</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <button id="btnDemoBeat" class="px-2.5 py-1 rounded border border-yellow-500/60 bg-black hover:bg-yellow-950 text-yellow-300">Demo Beat</button>
+                    <button id="btnRandBeat" class="px-2.5 py-1 rounded border border-yellow-500/60 bg-black hover:bg-yellow-950 text-yellow-300">Randomize</button>
+                    <button id="btnClearBeat" class="px-2.5 py-1 rounded border border-yellow-500/60 bg-black hover:bg-yellow-950 text-yellow-300">Clear</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto pb-1">
+                <div id="seqGrid" class="min-w-[700px] flex flex-col gap-1.5"></div>
+            </div>
+        </section>
+
+        <!-- 2. OSCILLOSCOPE + 4-CHANNEL CONSOLE -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+            <!-- Left 9 Cols: 4 Dedicated Channel Strips (Synth + MB Comp + 3-Band EQ + Dist + Limiter) -->
+            <div id="channelsContainer" class="xl:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+            <!-- Right 3 Cols: Live Oscilloscope & Master Output Bus -->
+            <div class="xl:col-span-3 flex flex-col gap-4">
+                <!-- Oscilloscope -->
+                <div class="bg-panel border border-yellow-500/60 rounded-xl p-4 flex flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs uppercase tracking-widest text-yellow-300 font-bold">Active Scope</span>
+                        <span id="scopeLabel" class="text-[10px] text-yellow-400 bg-black px-2 py-0.5 rounded border border-yellow-500/40">KICK</span>
+                    </div>
+                    <div class="h-32 bg-black rounded border border-yellow-500/60 overflow-hidden">
+                        <canvas id="scopeCanvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+
+                <!-- Master Bus: Alien Morpher, Saturator, Overdrive, 3-Band EQ, Limiter -->
+                <div class="bg-panel border border-yellow-500/70 rounded-xl p-4 flex flex-col gap-3 shadow-[0_0_20px_rgba(234,179,8,0.1)]">
+                    <h2 class="text-xs uppercase tracking-widest text-yellow-300 font-bold border-b border-yellow-500/40 pb-2">Master Output Bus</h2>
+
+                    <!-- ALIEN MORPHER (Sidechain Compressor + Saturator + Glitch) -->
+                    <div class="bg-black p-3 rounded border border-yellow-400/70 flex flex-col gap-2 text-[11px] shadow-[inset_0_0_12px_rgba(250,204,21,0.08)]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase text-yellow-300 font-bold tracking-wider">Alien Morpher</span>
+                            <label class="flex items-center gap-1 text-[10px] text-yellow-300 cursor-pointer">
+                                <input id="alienOn" type="checkbox" checked class="accent-yellow-400"> ON
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">SIDECHN</span>
+                            <input id="alienSC" type="range" min="0" max="100" value="35">
+                            <span id="alienSCVal" class="text-yellow-300 w-9 text-right">35%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">CRUNCH</span>
+                            <input id="alienSat" type="range" min="0" max="100" value="28">
+                            <span id="alienSatVal" class="text-yellow-300 w-9 text-right">28%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">GLITCH</span>
+                            <input id="alienGlitch" type="range" min="0" max="100" value="15">
+                            <span id="alienGlitchVal" class="text-yellow-300 w-9 text-right">15%</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-black p-3 rounded border border-yellow-500/40 flex flex-col gap-2 text-[11px]">
+                        <div class="text-[10px] uppercase text-yellow-400 font-bold">Saturator, Overdrive & Harmonic Expander</div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">SATURATE</span>
+                            <input id="mSat" type="range" min="0" max="100" value="20">
+                            <span id="mSatVal" class="text-yellow-300 w-9 text-right">20%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">OVERDRV</span>
+                            <input id="mDrive" type="range" min="0" max="100" value="12">
+                            <span id="mDriveVal" class="text-yellow-300 w-9 text-right">12%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">H-EXPAND</span>
+                            <input id="mHarm" type="range" min="0" max="100" value="25">
+                            <span id="mHarmVal" class="text-yellow-300 w-9 text-right">25%</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-black p-3 rounded border border-yellow-500/40 flex flex-col gap-2 text-[11px]">
+                        <div class="text-[10px] uppercase text-yellow-400 font-bold">Master 3-Band EQ</div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">LOW 100</span>
+                            <input id="mEqLow" type="range" min="-15" max="15" step="0.5" value="2.5">
+                            <span id="mEqLowVal" class="text-yellow-300 w-11 text-right">+2.5dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">MID 1.5k</span>
+                            <input id="mEqMid" type="range" min="-15" max="15" step="0.5" value="0">
+                            <span id="mEqMidVal" class="text-yellow-300 w-11 text-right">0.0dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">HIGH 8k</span>
+                            <input id="mEqHigh" type="range" min="-15" max="15" step="0.5" value="3.5">
+                            <span id="mEqHighVal" class="text-yellow-300 w-11 text-right">+3.5dB</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-black p-3 rounded border border-yellow-500/40 flex flex-col gap-2 text-[11px]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase text-yellow-400 font-bold">Master Brickwall Limiter</span>
+                            <label class="flex items-center gap-1 text-[10px] text-yellow-300 cursor-pointer">
+                                <input id="mLimOn" type="checkbox" checked class="accent-yellow-400"> ON
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">THRESH</span>
+                            <input id="mLimThr" type="range" min="-24" max="0" step="0.5" value="-2">
+                            <span id="mLimThrVal" class="text-yellow-300 w-11 text-right">-2.0dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-yellow-500 w-16">MASTER</span>
+                            <input id="mGain" type="range" min="0" max="150" value="95">
+                            <span id="mGainVal" class="text-yellow-300 w-11 text-right">95%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-black border border-yellow-400 text-yellow-300 px-4 py-2.5 rounded shadow-[0_0_15px_rgba(250,204,21,0.5)] transform translate-y-20 opacity-0 transition-all duration-300 z-50 text-xs pointer-events-none">
+        Ready
+    </div>
+
+    <script>
+    // =========================================================================
+    // 1. 4-CHANNEL ARCHITECTURE & HARDWARE PRESETS
+    // =========================================================================
+    const CHANNELS = [
+        {
+            id: 'kick', name: 'KICK', desc: 'TR-808/909 Punch + Metallic Click', duration: 0.65,
+            synth: [
+                { id: 'pitch', label: 'Base Hz', min: 30, max: 110, step: 1, val: 52 },
+                { id: 'sweep', label: 'Sweep Hz', min: 80, max: 520, step: 5, val: 280 },
+                { id: 'decay', label: 'Decay ms', min: 90, max: 900, step: 10, val: 380 },
+                { id: 'metal', label: 'Metal Click', min: 0, max: 100, step: 1, val: 55 }
+            ]
+        },
+        {
+            id: 'snare', name: 'SNARE', desc: 'Dual Body + Sharp Wire Snap', duration: 0.55,
+            synth: [
+                { id: 'pitch', label: 'Body Hz', min: 110, max: 320, step: 1, val: 192 },
+                { id: 'snap', label: 'Wire Mix', min: 0, max: 100, step: 1, val: 85 },
+                { id: 'decay', label: 'Decay ms', min: 70, max: 550, step: 5, val: 220 },
+                { id: 'metal', label: 'FM Ring', min: 0, max: 100, step: 1, val: 48 }
+            ]
+        },
+        {
+            id: 'hihat', name: 'HIHAT', desc: '6-Osc Square Metallic Cluster', duration: 0.35,
+            synth: [
+                { id: 'pitch', label: 'Metal %', min: 60, max: 190, step: 1, val: 118 },
+                { id: 'decay', label: 'Decay ms', min: 18, max: 260, step: 2, val: 56 },
+                { id: 'hpFreq', label: 'HPF Hz', min: 3000, max: 12000, step: 100, val: 7800 },
+                { id: 'metal', label: 'Air Shimmer', min: 0, max: 100, step: 1, val: 65 }
+            ]
+        },
+        {
+            id: 'cymbal', name: 'CYMBAL', desc: 'Inharmonic FM Crash & Steel Ring', duration: 2.2,
+            synth: [
+                { id: 'pitch', label: 'Carrier Hz', min: 280, max: 1800, step: 10, val: 820 },
+                { id: 'decay', label: 'Decay ms', min: 400, max: 2000, step: 20, val: 1450 },
+                { id: 'hpFreq', label: 'HPF Hz', min: 1800, max: 9000, step: 100, val: 4600 },
+                { id: 'metal', label: 'FM Bite', min: 0, max: 100, step: 1, val: 78 }
+            ]
+        }
+    ];
+
+    const KITS = {
+        tr909x: {
+            kick: { pitch: 52, sweep: 280, decay: 380, metal: 55 },
+            snare: { pitch: 192, snap: 85, decay: 220, metal: 48 },
+            hihat: { pitch: 118, decay: 56, hpFreq: 7800, metal: 65 },
+            cymbal: { pitch: 820, decay: 1450, hpFreq: 4600, metal: 78 }
+        },
+        tr808x: {
+            kick: { pitch: 42, sweep: 135, decay: 760, metal: 18 },
+            snare: { pitch: 180, snap: 72, decay: 190, metal: 22 },
+            hihat: { pitch: 96, decay: 42, hpFreq: 8000, metal: 30 },
+            cymbal: { pitch: 620, decay: 1750, hpFreq: 4000, metal: 50 }
+        },
+        cr78x: {
+            kick: { pitch: 62, sweep: 110, decay: 240, metal: 25 },
+            snare: { pitch: 235, snap: 60, decay: 140, metal: 35 },
+            hihat: { pitch: 88, decay: 34, hpFreq: 6800, metal: 25 },
+            cymbal: { pitch: 920, decay: 1100, hpFreq: 5200, metal: 65 }
+        },
+        simmons: {
+            kick: { pitch: 48, sweep: 390, decay: 440, metal: 60 },
+            snare: { pitch: 165, snap: 85, decay: 340, metal: 75 },
+            hihat: { pitch: 145, decay: 80, hpFreq: 6500, metal: 80 },
+            cymbal: { pitch: 1120, decay: 1800, hpFreq: 3800, metal: 92 }
+        },
+        acid: {
+            kick: { pitch: 46, sweep: 480, decay: 420, metal: 85 },
+            snare: { pitch: 210, snap: 95, decay: 260, metal: 88 },
+            hihat: { pitch: 165, decay: 48, hpFreq: 8800, metal: 92 },
+            cymbal: { pitch: 1380, decay: 1600, hpFreq: 4800, metal: 95 }
+        }
+    };
+
+    const state = {
+        activeCh: 'kick',
+        synth: {},
+        fx: {},
+        mutes: {},
+        pattern: {},
+        buffers: {},
+        isPlaying: false,
+        currentStep: 0,
+        nextNoteTime: 0,
+        timerId: null,
+        audioCtx: null,
+        master: null,
+        isRecording: false,
+        recNode: null,
+        recChunks: []
+    };
+
+    function initState() {
+        CHANNELS.forEach(ch => {
+            state.synth[ch.id] = {};
+            ch.synth.forEach(p => { state.synth[ch.id][p.id] = p.val; });
+            state.fx[ch.id] = {
+                mbLow: -12, mbMid: -12, mbHigh: -12,
+                eqLow: ch.id === 'kick' ? 1.5 : 0,
+                eqMid: 0,
+                eqHigh: (ch.id === 'hihat' || ch.id === 'cymbal') ? 2.5 : 1,
+                dist: ch.id === 'kick' ? 22 : 10,
+                limThr: -3,
+                vol: 85
+            };
+            state.mutes[ch.id] = false;
+            state.pattern[ch.id] = new Array(16).fill(false);
+        });
+        loadDemoBeat();
+    }
+
+    function loadDemoBeat() {
+        CHANNELS.forEach(c => state.pattern[c.id].fill(false));
+        [0, 4, 8, 12].forEach(i => state.pattern.kick[i] = true);
+        [4, 12].forEach(i => state.pattern.snare[i] = true);
+        [0, 2, 4, 6, 8, 10, 12, 14, 15].forEach(i => state.pattern.hihat[i] = true);
+        [0, 8].forEach(i => state.pattern.cymbal[i] = true);
+    }
+
+    initState();
+
+    // =========================================================================
+    // 2. DSP HELPERS & MASTER BUS (+ ALIEN MORPHER)
+    // =========================================================================
+    function makeCurve(amount, hard = false) {
+        const k = amount * (hard ? 2.8 : 0.9);
+        const n = 44100;
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = hard
+                ? Math.max(-1, Math.min(1, x * (1 + k / 7)))
+                : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+        }
+        return curve;
+    }
+
+    function createNoise(ctx, dur) {
+        const len = Math.ceil(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        return buf;
+    }
+
+    function ensureAudio() {
+        if (!state.audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            state.audioCtx = new AC();
+
+            const input = state.audioCtx.createGain();
+            // Alien Morpher: Sidechain ducking gain + crunchy saturator + glitch gate
+            const alienDuck = state.audioCtx.createGain();
+            const alienSat = state.audioCtx.createWaveShaper(); alienSat.oversample = '2x';
+            const alienGlitch = state.audioCtx.createGain();
+
+            const sat = state.audioCtx.createWaveShaper(); sat.oversample = '2x';
+            const drv = state.audioCtx.createWaveShaper(); drv.oversample = '2x';
+            // Harmonic Expander (parallel high-shelf exciter + soft waveshaper)
+            const harmHp = state.audioCtx.createBiquadFilter(); harmHp.type = 'highpass'; harmHp.frequency.value = 3200;
+            const harmShape = state.audioCtx.createWaveShaper(); harmShape.oversample = '2x';
+            const harmGain = state.audioCtx.createGain();
+            const harmSum = state.audioCtx.createGain();
+
+            const eqLow = state.audioCtx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 100;
+            const eqMid = state.audioCtx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 1500; eqMid.Q.value = 1.1;
+            const eqHigh = state.audioCtx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 8000;
+            const lim = state.audioCtx.createDynamicsCompressor(); lim.knee.value = 0; lim.attack.value = 0.002; lim.release.value = 0.06;
+            const gain = state.audioCtx.createGain();
+
+            input.connect(alienDuck);
+            alienDuck.connect(alienSat);
+            alienSat.connect(alienGlitch);
+            alienGlitch.connect(sat);
+            sat.connect(drv);
+
+            drv.connect(harmSum);
+            drv.connect(harmHp);
+            harmHp.connect(harmShape);
+            harmShape.connect(harmGain);
+            harmGain.connect(harmSum);
+
+            harmSum.connect(eqLow);
+            eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(lim);
+            lim.connect(gain); gain.connect(state.audioCtx.destination);
+
+            state.master = { input, alienDuck, alienSat, alienGlitch, sat, drv, harmShape, harmGain, eqLow, eqMid, eqHigh, lim, gain };
+            syncMaster();
+        }
+        if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+        return state.audioCtx;
+    }
+
+    function syncMaster() {
+        if (!state.master) return;
+        const alienOn = document.getElementById('alienOn').checked;
+        const alienSatVal = parseFloat(document.getElementById('alienSat').value);
+        const satVal = parseFloat(document.getElementById('mSat').value);
+        const drvVal = parseFloat(document.getElementById('mDrive').value);
+        const harmVal = parseFloat(document.getElementById('mHarm').value);
+        const low = parseFloat(document.getElementById('mEqLow').value);
+        const mid = parseFloat(document.getElementById('mEqMid').value);
+        const high = parseFloat(document.getElementById('mEqHigh').value);
+        const limOn = document.getElementById('mLimOn').checked;
+        const limThr = parseFloat(document.getElementById('mLimThr').value);
+        const vol = parseFloat(document.getElementById('mGain').value) / 100;
+
+        state.master.alienSat.curve = makeCurve(alienOn ? alienSatVal * 1.15 : 0, true);
+        state.master.sat.curve = makeCurve(satVal * 0.7, false);
+        state.master.drv.curve = makeCurve(drvVal, true);
+        state.master.harmShape.curve = makeCurve(harmVal * 1.4, false);
+        state.master.harmGain.gain.value = (harmVal / 100) * 0.85;
+        state.master.eqLow.gain.value = low;
+        state.master.eqMid.gain.value = mid;
+        state.master.eqHigh.gain.value = high;
+        state.master.lim.threshold.value = limOn ? limThr : 0;
+        state.master.lim.ratio.value = limOn ? 20 : 1;
+        state.master.gain.gain.value = vol;
+    }
+
+    // Trigger Alien Morpher sidechain pump + optional glitch stutter
+    function triggerAlienMorpher(time, isKick) {
+        if (!state.master || !document.getElementById('alienOn').checked) return;
+        const scAmt = parseFloat(document.getElementById('alienSC').value) / 100;
+        const glitchAmt = parseFloat(document.getElementById('alienGlitch').value) / 100;
+
+        if (isKick && scAmt > 0) {
+            const g = state.master.alienDuck.gain;
+            g.cancelScheduledValues(time);
+            g.setValueAtTime(Math.max(0.18, 1 - scAmt * 0.78), time);
+            g.exponentialRampToValueAtTime(1.0, time + 0.16);
+        }
+        if (glitchAmt > 0 && Math.random() < glitchAmt * 0.45) {
+            const gg = state.master.alienGlitch.gain;
+            gg.setValueAtTime(0.05, time);
+            gg.setValueAtTime(1.0, time + 0.025);
+            gg.setValueAtTime(0.15, time + 0.045);
+            gg.setValueAtTime(1.0, time + 0.065);
+        }
+    }
+
+    // =========================================================================
+    // 3. PER-CHANNEL SYNTHESIS + MULTIBAND COMP + EQ + DISTORTION + LIMITER
+    // =========================================================================
+    async function renderChannel(chId, sampleRate = 44100) {
+        const ch = CHANNELS.find(c => c.id === chId);
+        const p = state.synth[chId];
+        const fx = state.fx[chId];
+        const dur = ch.duration;
+        const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * dur), sampleRate);
+        const now = 0;
+
+        const dryIn = ctx.createGain();
+
+        if (chId === 'kick') {
+            const osc = ctx.createOscillator(); osc.type = 'sine';
+            osc.frequency.setValueAtTime(p.pitch + p.sweep, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(22, p.pitch), now + 0.05);
+            const env = ctx.createGain(); env.gain.setValueAtTime(1.0, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            osc.connect(env); env.connect(dryIn);
+            osc.start(now); osc.stop(dur);
+
+            if (p.metal > 0) {
+                const n = ctx.createBufferSource(); n.buffer = createNoise(ctx, 0.03);
+                const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3400; bp.Q.value = 2.2;
+                const cg = ctx.createGain(); cg.gain.setValueAtTime((p.metal / 100) * 0.85, now);
+                cg.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
+                n.connect(bp); bp.connect(cg); cg.connect(dryIn); n.start(now);
+            }
+        } else if (chId === 'snare') {
+            const o = ctx.createOscillator(); o.type = 'triangle';
+            o.frequency.setValueAtTime(p.pitch * 1.65, now);
+            o.frequency.exponentialRampToValueAtTime(p.pitch, now + 0.04);
+            const bg = ctx.createGain(); bg.gain.setValueAtTime(0.85, now);
+            bg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            o.connect(bg); bg.connect(dryIn); o.start(now); o.stop(dur);
+
+            const n = ctx.createBufferSource(); n.buffer = createNoise(ctx, dur);
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500;
+            const ng = ctx.createGain(); ng.gain.setValueAtTime(p.snap / 100, now);
+            ng.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            n.connect(hp); hp.connect(ng); ng.connect(dryIn); n.start(now);
+
+            if (p.metal > 0) {
+                const fmCar = ctx.createOscillator(); fmCar.type = 'sine'; fmCar.frequency.value = 420;
+                const fmMod = ctx.createOscillator(); fmMod.type = 'square'; fmMod.frequency.value = 710;
+                const fmG = ctx.createGain(); fmG.gain.value = p.metal * 5.2;
+                const fmEnv = ctx.createGain(); fmEnv.gain.setValueAtTime((p.metal / 100) * 0.38, now);
+                fmEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                fmMod.connect(fmG); fmG.connect(fmCar.frequency);
+                fmCar.connect(fmEnv); fmEnv.connect(dryIn);
+                fmCar.start(now); fmMod.start(now); fmCar.stop(dur); fmMod.stop(dur);
+            }
+        } else if (chId === 'hihat') {
+            const ratios = [1, 1.342, 1.618, 1.926, 2.502, 3.011];
+            const cluster = ctx.createGain(); cluster.gain.value = 0.25;
+            ratios.forEach(r => {
+                const osc = ctx.createOscillator(); osc.type = 'square';
+                osc.frequency.value = 340 * (p.pitch / 100) * r;
+                osc.connect(cluster); osc.start(now); osc.stop(dur);
+            });
+            const n = ctx.createBufferSource(); n.buffer = createNoise(ctx, dur);
+            const ng = ctx.createGain(); ng.gain.value = (p.metal / 100) * 0.7; n.connect(ng);
+
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hpFreq;
+            const env = ctx.createGain(); env.gain.setValueAtTime(1, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            cluster.connect(hp); ng.connect(hp); hp.connect(env); env.connect(dryIn); n.start(now);
+        } else if (chId === 'cymbal') {
+            const car = ctx.createOscillator(); car.type = 'sine'; car.frequency.value = p.pitch;
+            const mod = ctx.createOscillator(); mod.type = 'square'; mod.frequency.value = p.pitch * 2.41;
+            const mg = ctx.createGain(); mg.gain.setValueAtTime(p.pitch * (p.metal / 100) * 5.0, now);
+            mg.gain.exponentialRampToValueAtTime(20, now + p.decay / 1000);
+            mod.connect(mg); mg.connect(car.frequency);
+
+            const n = ctx.createBufferSource(); n.buffer = createNoise(ctx, dur);
+            const ng = ctx.createGain(); ng.gain.value = 0.48; n.connect(ng);
+
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hpFreq;
+            const env = ctx.createGain(); env.gain.setValueAtTime(0.95, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+
+            car.connect(hp); ng.connect(hp); hp.connect(env); env.connect(dryIn);
+            car.start(now); mod.start(now); car.stop(dur); mod.stop(dur); n.start(now);
+        }
+
+        // Per-channel Multiband Compressor (3 crossover bands)
+        const mbSum = ctx.createGain();
+
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220;
+        const cLow = ctx.createDynamicsCompressor(); cLow.threshold.value = fx.mbLow; cLow.ratio.value = 6;
+        dryIn.connect(lp); lp.connect(cLow); cLow.connect(mbSum);
+
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1200; bp.Q.value = 0.7;
+        const cMid = ctx.createDynamicsCompressor(); cMid.threshold.value = fx.mbMid; cMid.ratio.value = 5;
+        dryIn.connect(bp); bp.connect(cMid); cMid.connect(mbSum);
+
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3800;
+        const cHigh = ctx.createDynamicsCompressor(); cHigh.threshold.value = fx.mbHigh; cHigh.ratio.value = 5;
+        dryIn.connect(hp); hp.connect(cHigh); cHigh.connect(mbSum);
+
+        // Per-channel 3-Band EQ
+        const eqL = ctx.createBiquadFilter(); eqL.type = 'lowshelf'; eqL.frequency.value = 110; eqL.gain.value = fx.eqLow;
+        const eqM = ctx.createBiquadFilter(); eqM.type = 'peaking'; eqM.frequency.value = 1400; eqM.Q.value = 1.0; eqM.gain.value = fx.eqMid;
+        const eqH = ctx.createBiquadFilter(); eqH.type = 'highshelf'; eqH.frequency.value = 7000; eqH.gain.value = fx.eqHigh;
+
+        // Per-channel Distortion & Limiter
+        const dist = ctx.createWaveShaper(); dist.curve = makeCurve(fx.dist, true); dist.oversample = '2x';
+        const lim = ctx.createDynamicsCompressor(); lim.threshold.value = fx.limThr; lim.knee.value = 0; lim.ratio.value = 20;
+        const outG = ctx.createGain(); outG.gain.value = fx.vol / 100;
+
+        mbSum.connect(eqL); eqL.connect(eqM); eqM.connect(eqH);
+        eqH.connect(dist); dist.connect(lim); lim.connect(outG); outG.connect(ctx.destination);
+
+        return await ctx.startRendering();
+    }
+
+    async function bakeChannel(chId) {
+        state.buffers[chId] = await renderChannel(chId);
+        if (chId === state.activeCh) drawScope(state.buffers[chId]);
+    }
+
+    async function bakeAll() {
+        for (const ch of CHANNELS) state.buffers[ch.id] = await renderChannel(ch.id);
+        drawScope(state.buffers[state.activeCh]);
+    }
+
+    function playChannel(chId, time = null) {
+        if (state.mutes[chId]) return;
+        const ctx = ensureAudio();
+        const buf = state.buffers[chId];
+        if (!buf) return;
+        const t = time !== null ? time : ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(state.master.input);
+        src.start(t);
+        triggerAlienMorpher(t, chId === 'kick');
+    }
+
+    // =========================================================================
+    // 4. SEQUENCER ENGINE
+    // =========================================================================
+    function scheduler() {
+        const ctx = ensureAudio();
+        const bpm = Math.max(60, Math.min(220, parseFloat(document.getElementById('bpmInput').value) || 132));
+        const swing = parseFloat(document.getElementById('swingInput').value) || 0;
+        const stepDur = 60.0 / bpm / 4;
+
+        while (state.nextNoteTime < ctx.currentTime + 0.1) {
+            const s = state.currentStep;
+            const offset = (s % 2 === 1) ? stepDur * (swing / 100) * 0.66 : 0;
+            const t = state.nextNoteTime + offset;
+
+            CHANNELS.forEach(ch => {
+                if (state.pattern[ch.id][s]) playChannel(ch.id, t);
+            });
+
+            setTimeout(() => {
+                if (!state.isPlaying) return;
+                document.querySelectorAll('.step-btn').forEach(b => {
+                    const activeStep = parseInt(b.dataset.step, 10) === s;
+                    b.classList.toggle('ring-2', activeStep);
+                    b.classList.toggle('ring-yellow-200', activeStep);
+                });
+            }, Math.max(0, (t - ctx.currentTime) * 1000));
+
+            state.nextNoteTime += stepDur;
+            state.currentStep = (state.currentStep + 1) % 16;
+        }
+    }
+
+    function togglePlay() {
+        const btn = document.getElementById('btnPlay');
+        if (!state.isPlaying) {
+            const ctx = ensureAudio();
+            state.isPlaying = true;
+            state.currentStep = 0;
+            state.nextNoteTime = ctx.currentTime + 0.04;
+            state.timerId = setInterval(scheduler, 25);
+            btn.textContent = 'Stop Seq';
+        } else {
+            state.isPlaying = false;
+            clearInterval(state.timerId);
+            document.querySelectorAll('.step-btn').forEach(b => b.classList.remove('ring-2', 'ring-yellow-200'));
+            btn.textContent = 'Play Seq';
+        }
+    }
+
+    // =========================================================================
+    // 5. LIVE RECORDING & WAV EXPORT
+    // =========================================================================
+    function encodeWav(samples, sr) {
+        let peak = 0;
+        for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]) > peak) peak = Math.abs(samples[i]);
+        const g = peak > 0 ? 0.96 / peak : 1;
+        const buf = new ArrayBuffer(44 + samples.length * 2);
+        const v = new DataView(buf);
+        const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+        ws(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); ws(8, 'WAVE');
+        ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+        ws(36, 'data'); v.setUint32(40, samples.length * 2, true);
+        let o = 44;
+        for (let i = 0; i < samples.length; i++, o += 2) {
+            const s = Math.max(-1, Math.min(1, samples[i] * g));
+            v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        }
+        return new Blob([v], { type: 'audio/wav' });
+    }
+
+    function toggleRec() {
+        const ctx = ensureAudio();
+        const dot = document.getElementById('recDot');
+        const txt = document.getElementById('recText');
+        if (!state.isRecording) {
+            state.recChunks = [];
+            state.recNode = ctx.createScriptProcessor(4096, 1, 1);
+            state.recNode.onaudioprocess = e => {
+                if (state.isRecording) state.recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+            };
+            state.master.gain.connect(state.recNode);
+            state.recNode.connect(ctx.destination);
+            state.isRecording = true;
+            dot.classList.add('rec-blink');
+            txt.textContent = 'Save Rec';
+            showToast('Recording Master Out...');
+        } else {
+            state.isRecording = false;
+            state.master.gain.disconnect(state.recNode);
+            state.recNode.disconnect();
+            dot.classList.remove('rec-blink');
+            txt.textContent = 'Rec Out';
+            const len = state.recChunks.reduce((a, b) => a + b.length, 0);
+            if (!len) return;
+            const merged = new Float32Array(len);
+            let off = 0;
+            for (const c of state.recChunks) { merged.set(c, off); off += c.length; }
+            downloadBlob(encodeWav(merged, ctx.sampleRate), `BLASTAH_by_zombie_Mix_${Date.now()}.wav`);
+            showToast('Saved Master Mix WAV!');
+        }
+    }
+
+    function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING
+    // =========================================================================
+    function drawScope(buf) {
+        if (!buf) return;
+        document.getElementById('scopeLabel').textContent = state.activeCh.toUpperCase();
+        const c = document.getElementById('scopeCanvas');
+        const r = c.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        c.width = r.width * dpr; c.height = r.height * dpr;
+        const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+        const w = r.width, h = r.height;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(250,204,21,0.2)';
+        ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+        const d = buf.getChannelData(0);
+        const step = Math.ceil(d.length / w);
+        const amp = h / 2 - 6;
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let x = 0; x < w; x++) {
+            let max = 0;
+            for (let j = 0; j < step; j++) max = Math.max(max, Math.abs(d[x * step + j] || 0));
+            const y = h / 2 - max * amp;
+            x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        for (let x = w - 1; x >= 0; x--) {
+            let max = 0;
+            for (let j = 0; j < step; j++) max = Math.max(max, Math.abs(d[x * step + j] || 0));
+            ctx.lineTo(x, h / 2 + max * amp);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(250,204,21,0.2)'; ctx.fill(); ctx.stroke();
+    }
+
+    function renderSequencer() {
+        const grid = document.getElementById('seqGrid');
+        grid.innerHTML = '';
+        CHANNELS.forEach(ch => {
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-[110px_repeat(16,minmax(0,1fr))] gap-1 items-center';
+            const mute = state.mutes[ch.id];
+
+            const head = document.createElement('div');
+            head.className = 'flex items-center justify-between bg-black border border-yellow-500/50 rounded px-2 py-1 text-xs';
+            head.innerHTML = `
+                <button class="font-bold text-yellow-300 hover:text-yellow-200">${ch.name}</button>
+                <button class="mute text-[9px] px-1 rounded border ${mute ? 'bg-yellow-400 text-black font-bold' : 'text-yellow-500 border-yellow-500/40'}">${mute ? 'M' : 'ON'}</button>
+            `;
+            head.querySelector('button').onclick = () => { state.activeCh = ch.id; drawScope(state.buffers[ch.id]); playChannel(ch.id); };
+            head.querySelector('.mute').onclick = () => { state.mutes[ch.id] = !state.mutes[ch.id]; renderSequencer(); };
+            row.appendChild(head);
+
+            for (let s = 0; s < 16; s++) {
+                const active = state.pattern[ch.id][s];
+                const b = document.createElement('button');
+                b.dataset.step = s;
+                b.className = `step-btn h-7 rounded border transition ${
+                    active ? 'bg-yellow-400 border-yellow-200 shadow-[0_0_8px_rgba(250,204,21,0.65)]' :
+                    (Math.floor(s / 4) % 2 === 0 ? 'bg-[#1a1506] border-yellow-500/40' : 'bg-black border-yellow-900')
+                }`;
+                b.onclick = () => {
+                    state.pattern[ch.id][s] = !state.pattern[ch.id][s];
+                    if (state.pattern[ch.id][s]) playChannel(ch.id);
+                    renderSequencer();
+                };
+                row.appendChild(b);
+            }
+            grid.appendChild(row);
+        });
+    }
+
+    function renderChannelStrips() {
+        const wrap = document.getElementById('channelsContainer');
+        wrap.innerHTML = '';
+
+        CHANNELS.forEach(ch => {
+            const card = document.createElement('div');
+            card.className = 'bg-panel border border-yellow-500/60 rounded-xl p-4 flex flex-col gap-3';
+            const s = state.synth[ch.id];
+            const f = state.fx[ch.id];
+
+            card.innerHTML = `
+                <div class="flex items-center justify-between border-b border-yellow-500/40 pb-2">
+                    <div>
+                        <h3 class="text-sm font-bold tracking-widest text-yellow-300">${ch.name}</h3>
+                        <p class="text-[10px] text-yellow-500">${ch.desc}</p>
+                    </div>
+                    <button data-hit="${ch.id}" class="px-2.5 py-1 rounded border border-yellow-400 bg-yellow-950/60 hover:bg-yellow-400 hover:text-black text-[10px] font-bold uppercase transition">Hit</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] bg-black p-2.5 rounded border border-yellow-500/40">
+                    ${ch.synth.map(p => `
+                        <div class="flex flex-col gap-0.5">
+                            <div class="flex justify-between"><span class="text-yellow-500">${p.label}</span><span class="val text-yellow-200">${s[p.id]}</span></div>
+                            <input type="range" data-type="synth" data-ch="${ch.id}" data-key="${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${s[p.id]}">
+                        </div>
+                    `).join('')}
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-[10px] bg-black p-2.5 rounded border border-yellow-500/40">
+                    <div class="col-span-3 text-[9px] uppercase text-yellow-400 font-bold tracking-wider">Multiband Compressor (Thr dB)</div>
+                    <div><div class="flex justify-between"><span>LOW</span><span class="val">${f.mbLow}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="mbLow" min="-36" max="0" value="${f.mbLow}"></div>
+                    <div><div class="flex justify-between"><span>MID</span><span class="val">${f.mbMid}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="mbMid" min="-36" max="0" value="${f.mbMid}"></div>
+                    <div><div class="flex justify-between"><span>HI</span><span class="val">${f.mbHigh}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="mbHigh" min="-36" max="0" value="${f.mbHigh}"></div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-[10px] bg-black p-2.5 rounded border border-yellow-500/40">
+                    <div class="col-span-3 text-[9px] uppercase text-yellow-400 font-bold tracking-wider">3-Band Channel EQ (dB)</div>
+                    <div><div class="flex justify-between"><span>LOW</span><span class="val">${f.eqLow}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="eqLow" min="-15" max="15" step="0.5" value="${f.eqLow}"></div>
+                    <div><div class="flex justify-between"><span>MID</span><span class="val">${f.eqMid}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="eqMid" min="-15" max="15" step="0.5" value="${f.eqMid}"></div>
+                    <div><div class="flex justify-between"><span>HI</span><span class="val">${f.eqHigh}</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="eqHigh" min="-15" max="15" step="0.5" value="${f.eqHigh}"></div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-[10px] bg-black p-2.5 rounded border border-yellow-500/40">
+                    <div><div class="flex justify-between"><span class="text-yellow-400 font-bold">DIST</span><span class="val">${f.dist}%</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="dist" min="0" max="100" value="${f.dist}"></div>
+                    <div><div class="flex justify-between"><span class="text-yellow-400 font-bold">LIM</span><span class="val">${f.limThr}dB</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="limThr" min="-24" max="0" step="0.5" value="${f.limThr}"></div>
+                    <div><div class="flex justify-between"><span class="text-yellow-400 font-bold">VOL</span><span class="val">${f.vol}%</span></div><input type="range" data-type="fx" data-ch="${ch.id}" data-key="vol" min="0" max="120" value="${f.vol}"></div>
+                </div>
+            `;
+            wrap.appendChild(card);
+        });
+
+        wrap.querySelectorAll('button[data-hit]').forEach(btn => {
+            btn.onclick = () => {
+                const id = btn.dataset.hit;
+                state.activeCh = id;
+                drawScope(state.buffers[id]);
+                playChannel(id);
+            };
+        });
+
+        wrap.querySelectorAll('input[type="range"]').forEach(inp => {
+            inp.oninput = (e) => {
+                const { type, ch, key } = e.target.dataset;
+                const val = parseFloat(e.target.value);
+                state[type][ch][key] = val;
+                const valSpan = e.target.previousElementSibling.querySelector('.val');
+                if (valSpan) valSpan.textContent = val + (key === 'dist' || key === 'vol' ? '%' : key === 'limThr' ? 'dB' : '');
+                state.activeCh = ch;
+                bakeChannel(ch);
+            };
+            inp.onchange = (e) => playChannel(e.target.dataset.ch);
+        });
+    }
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.remove('translate-y-20', 'opacity-0');
+        setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2200);
+    }
+
+    // =========================================================================
+    // 7. EVENTS & BOOTSTRAP
+    // =========================================================================
+    document.getElementById('btnPlay').onclick = togglePlay;
+    document.getElementById('btnRecord').onclick = toggleRec;
+    document.getElementById('btnDemoBeat').onclick = () => { loadDemoBeat(); renderSequencer(); };
+    document.getElementById('btnClearBeat').onclick = () => { CHANNELS.forEach(c => state.pattern[c.id].fill(false)); renderSequencer(); };
+    document.getElementById('btnRandBeat').onclick = () => {
+        CHANNELS.forEach(c => {
+            state.pattern[c.id] = Array.from({ length: 16 }, () => Math.random() < (c.id === 'hihat' ? 0.55 : c.id === 'cymbal' ? 0.15 : 0.25));
+        });
+        renderSequencer();
+    };
+    document.getElementById('swingInput').oninput = e => document.getElementById('swingVal').textContent = `${e.target.value}%`;
+
+    document.getElementById('kitPreset').onchange = async (e) => {
+        const k = KITS[e.target.value];
+        if (!k) return;
+        CHANNELS.forEach(ch => Object.assign(state.synth[ch.id], k[ch.id]));
+        renderChannelStrips();
+        await bakeAll();
+        showToast(`Loaded Kit: ${e.target.options[e.target.selectedIndex].text}`);
+    };
+
+    document.getElementById('btnExportAll').onclick = async () => {
+        const chId = state.activeCh;
+        const buf = await renderChannel(chId, 44100);
+        downloadBlob(encodeWav(buf.getChannelData(0), 44100), `BLASTAH_by_zombie_${chId}_44kHz.wav`);
+        showToast(`Exported ${chId.toUpperCase()} WAV`);
+    };
+
+    ['alienSC', 'alienSat', 'alienGlitch', 'mSat', 'mDrive', 'mHarm', 'mEqLow', 'mEqMid', 'mEqHigh', 'mLimThr', 'mGain'].forEach(id => {
+        document.getElementById(id).oninput = (e) => {
+            const v = e.target.value;
+            const unit = id.includes('Eq') || id.includes('Thr') ? 'dB' : '%';
+            document.getElementById(id + 'Val').textContent = `${v}${unit}`;
+            syncMaster();
+        };
+    });
+    document.getElementById('mLimOn').onchange = syncMaster;
+    document.getElementById('alienOn').onchange = syncMaster;
+
+    window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    });
+    window.addEventListener('resize', () => drawScope(state.buffers[state.activeCh]));
+
+    window.addEventListener('load', async () => {
+        renderSequencer();
+        renderChannelStrips();
+        await bakeAll();
+    });
+    </script>
+</body>
+</html>
